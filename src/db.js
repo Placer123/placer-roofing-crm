@@ -158,6 +158,13 @@ async function init() {
   await ensureColumn('users', 'market', "TEXT DEFAULT ''");
   await sql.unsafe("UPDATE users SET market = 'CA' WHERE market IS NULL OR market = '';");
 
+  // Moves ITB email attachments off local disk (which doesn't survive a
+  // redeploy or idle restart on Replit) and into this same database instead.
+  // A pre-existing deployed database won't have this column yet even though
+  // it's in schema.sql, since CREATE TABLE IF NOT EXISTS never alters a
+  // table that already exists.
+  await ensureColumn('itb_attachments', 'data', 'BYTEA');
+
   /**
    * One-time cleanup for a bug where a bid could end up with more than one
    * open follow-up task at once (e.g. completing one auto-scheduled the

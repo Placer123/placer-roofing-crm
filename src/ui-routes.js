@@ -10,8 +10,6 @@ import * as Itbs from './models/itbs.js';
 import * as ItbAttachments from './models/itbAttachments.js';
 import * as Users from './models/users.js';
 import { parseEmailFile, extractGcInfo } from './email-parser.js';
-import fs from 'node:fs';
-import path from 'node:path';
 import { renderCustomerList, renderCustomerForm, renderCustomerDetail } from './pages/customers.js';
 import { renderPipeline } from './pages/pipeline.js';
 import { renderTasks } from './pages/tasks.js';
@@ -994,9 +992,11 @@ export function registerUiRoutes(router) {
     const itb = await Itbs.getItb(attachment.itb_id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
     if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
-    const filePath = path.join(ItbAttachments.ATTACHMENTS_DIR, attachment.stored_filename);
-    if (!fs.existsSync(filePath)) return sendHtml(res, 404, '<h1>File missing on disk</h1>');
-    const content = fs.readFileSync(filePath);
+    // The file's bytes live in the database (see models/itbAttachments.js) --
+    // not on local disk, which doesn't survive a redeploy or idle restart.
+    // A row saved before that change has no `data` -- nothing to serve.
+    if (!attachment.data) return sendHtml(res, 404, '<h1>This attachment was uploaded before file storage moved into the database and is no longer available -- please re-upload it.</h1>');
+    const content = attachment.data;
     res.writeHead(200, {
       'Content-Type': attachment.content_type || 'application/octet-stream',
       'Content-Length': content.length,

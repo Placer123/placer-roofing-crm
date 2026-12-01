@@ -166,9 +166,15 @@ CREATE INDEX IF NOT EXISTS idx_itb_customers_itb_id ON itb_customers(itb_id);
 CREATE INDEX IF NOT EXISTS idx_itb_customers_customer_id ON itb_customers(customer_id);
 
 -- Raw email files (.msg/.eml/etc) dropped onto an ITB -- e.g. one per GC when
--- more than one invites you to bid the same project. Stored on disk under
--- data/attachments/ (see task #17 -- this still needs to move to real cloud
--- storage before this survives a redeploy); this table just indexes them.
+-- more than one invites you to bid the same project. The bytes live in the
+-- `data` column, in this same Postgres database -- not on local disk. A
+-- hosting platform's local disk (Replit's included) doesn't survive a
+-- redeploy or even an idle restart, which is exactly why the database was
+-- moved off SQLite onto a real Postgres server in the first place (see the
+-- comment at the top of db.js); storing attachment bytes anywhere other than
+-- that same database would throw away that guarantee for just this one
+-- table. stored_filename is no longer used to locate anything on disk --
+-- kept only as a harmless historical column.
 CREATE TABLE IF NOT EXISTS itb_attachments (
   id              SERIAL PRIMARY KEY,
   itb_id          INTEGER NOT NULL REFERENCES itbs(id) ON DELETE CASCADE,
@@ -176,6 +182,7 @@ CREATE TABLE IF NOT EXISTS itb_attachments (
   original_name   TEXT NOT NULL,
   content_type    TEXT DEFAULT 'application/octet-stream',
   size_bytes      INTEGER NOT NULL DEFAULT 0,
+  data            BYTEA,
   created_at      TEXT NOT NULL DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
 );
 

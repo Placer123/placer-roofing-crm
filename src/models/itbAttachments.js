@@ -1,43 +1,41 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { all, get, run } from '../db.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const projectRoot = path.resolve(__dirname, '../..');
-export const ATTACHMENTS_DIR = path.join(projectRoot, 'data', 'attachments');
+// Attachment bytes live in the `data` column of itb_attachments (see
+// schema.sql / db.js) -- never on local disk, which doesn't survive a
+// redeploy or even an idle restart on a host like Replit.
 
-fs.mkdirSync(ATTACHMENTS_DIR, { recursive: true });
-
+/** Lists an ITB's attachments WITHOUT pulling each one's full file bytes --
+ * only metadata is needed to render the attachment list. Use getAttachment
+ * to fetch one attachment's actual data (e.g. to serve a download). */
 export async function listForItb(itbId) {
-  return all('SELECT * FROM itb_attachments WHERE itb_id = ? ORDER BY created_at ASC', [itbId]);
+  return all(
+    'SELECT id, itb_id, stored_filename, original_name, content_type, size_bytes, created_at FROM itb_attachments WHERE itb_id = ? ORDER BY created_at ASC',
+    [itbId]
+  );
 }
 
+/** Fetches one attachment, including its file bytes in `data`. */
 export async function getAttachment(id) {
   return get('SELECT * FROM itb_attachments WHERE id = ?', [id]);
 }
 
-/** Saves the file bytes to disk and records it against the ITB. Returns the new row. */
+/** Saves the file bytes into the database and records it against the ITB. Returns the new row (without `data`, to match listForItb's shape). */
 export async function saveAttachment(itbId, { originalName, contentType, buffer }) {
-  const ext = path.extname(originalName || '').slice(0, 20);
-  const storedFilename = `${crypto.randomUUID()}${ext}`;
-  fs.writeFileSync(path.join(ATTACHMENTS_DIR, storedFilename), buffer);
+  const ext = (originalName || '').match(/\.[^./\\]{1,20}$/)?.[0] || '';
+  const storedFilename = `${crypto.randomUUID()}${ext}`; // historical column only; no longer a disk path
 
   const { lastInsertRowid } = await run(
-    'INSERT INTO itb_attachments (itb_id, stored_filename, original_name, content_type, size_bytes) VALUES (?, ?, ?, ?, ?)',
-    [itbId, storedFilename, originalName || storedFilename, contentType || 'application/octet-stream', buffer.length]
+    'INSERT INTO itb_attachments (itb_id, stored_filename, original_name, content_type, size_bytes, data) VALUES (?, ?, ?, ?, ?, ?)',
+    [itbId, storedFilename, originalName || storedFilename, contentType || 'application/octet-stream', buffer.length, buffer]
   );
-  return getAttachment(lastInsertRowid);
+  return get(
+    'SELECT id, itb_id, stored_filename, original_name, content_type, size_bytes, created_at FROM itb_attachments WHERE id = ?',
+    [lastInsertRowid]
+  );
 }
 
 export async function deleteAttachment(id) {
-  const row = await getAttachment(id);
-  if (!row) return false;
   const { changes } = await run('DELETE FROM itb_attachments WHERE id = ?', [id]);
-  if (changes > 0) {
-    const filePath = path.join(ATTACHMENTS_DIR, row.stored_filename);
-    fs.rm(filePath, { force: true }, () => {}); // best-effort; a missing file is fine
-  }
   return changes > 0;
 }
