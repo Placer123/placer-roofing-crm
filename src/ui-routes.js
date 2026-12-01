@@ -656,8 +656,17 @@ export function registerUiRoutes(router) {
 
   // --- Sales -----------------------------------------------------------------
   router.get('/sales', async (req, res, params, query) => {
-    const items = await Bids.listWonBids({ month: query.month, rep: query.rep, market: query.market, limit: 1000 });
-    const killRatio = await Bids.killRatio({ months: query.month ? [query.month] : undefined, rep: query.rep, market: query.market });
+    // query.month is either blank (all time), a 'preset:month' / 'preset:quarter'
+    // / 'preset:ytd' quick range, or a specific 'YYYY-MM' picked from the
+    // expandable month list -- see salesPeriodOptions in pages/form-helpers.js.
+    let start, end, months;
+    if (query.month && query.month.startsWith('preset:')) {
+      ({ start, end } = periodRange(query.month.slice('preset:'.length)));
+    } else if (query.month) {
+      months = [query.month];
+    }
+    const items = await Bids.listWonBids({ start, end, months, rep: query.rep, market: query.market, limit: 1000 });
+    const killRatio = await Bids.killRatio({ start, end, months, rep: query.rep, market: query.market });
     sendHtml(res, 200, renderSales({ items, killRatio, reps: await allRepOptions(), query, flash: flashFromQuery(query) }));
   });
 

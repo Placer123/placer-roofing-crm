@@ -1,6 +1,6 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
-import { monthOptions, marketFilterSelect, money, pct, projectLabel, bidCustomerName } from './form-helpers.js';
+import { salesPeriodOptions, marketFilterSelect, money, pct, projectLabel, bidCustomerName } from './form-helpers.js';
 
 export function renderSales({ items, killRatio, reps, query, flash }) {
   const totalPrice = items.reduce((sum, b) => sum + (b.price || 0), 0);
@@ -37,8 +37,7 @@ export function renderSales({ items, killRatio, reps, query, flash }) {
 
     <form class="filter-bar" method="get" action="/sales">
       <select name="month">
-        <option value="">All months</option>
-        ${monthOptions(query.month)}
+        ${salesPeriodOptions(query.month)}
       </select>
       <select name="rep">
         <option value="">All reps</option>

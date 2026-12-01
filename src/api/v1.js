@@ -195,7 +195,10 @@ export function registerApiV1(router) {
 
   // --- Sales & pipeline forecast summaries --------------------------------
   router.get('/api/v1/sales', guard(async (req, res, params, query) => {
-    const items = await Bids.listWonBids({ month: query.month, rep: query.rep, market: query.market, limit: query.limit, offset: query.offset });
+    // listWonBids takes a `months` array (or a start/end range) now, not a
+    // single `month` string -- translate so this endpoint's existing
+    // ?month=YYYY-MM contract keeps working unchanged for API callers.
+    const items = await Bids.listWonBids({ months: query.month ? [query.month] : undefined, rep: query.rep, market: query.market, limit: query.limit, offset: query.offset });
     const totalPrice = items.reduce((sum, b) => sum + (b.price || 0), 0);
     const totalGm = items.reduce((sum, b) => sum + (b.gm_dollars || 0), 0);
     sendJson(res, 200, { items, totals: { count: items.length, totalPrice, totalGm } });

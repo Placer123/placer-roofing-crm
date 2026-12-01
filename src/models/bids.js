@@ -177,13 +177,22 @@ export async function pipelineForecastTotal({ month, rep, market } = {}) {
   return items.reduce((sum, b) => sum + (b.weighted_value || 0), 0);
 }
 
-/** Won sales: bids whose sales status probability is exactly 100. Grouped/sorted by effective_award_date (the date actually won, falling back to delivered_date for older data -- see AWARD_DATE_EXPR), not delivered_date. */
-export async function listWonBids({ month, rep, market, limit = 1000, offset = 0 } = {}) {
+/**
+ * Won sales: bids whose sales status probability is exactly 100.
+ * Grouped/sorted by effective_award_date (the date actually won, falling
+ * back to delivered_date for older data -- see AWARD_DATE_EXPR), not
+ * delivered_date. Accepts either a specific `months` list or a `start`/`end`
+ * range (see periodClause below) -- with neither given, every Won bid is
+ * returned regardless of when it was won.
+ */
+export async function listWonBids({ start, end, months, rep, market, limit = 1000, offset = 0 } = {}) {
   const clauses = ['x.probability = 100'];
   const params = [];
   if (rep) { clauses.push('x.rep = ?'); params.push(rep); }
   if (market) { clauses.push('x.market = ?'); params.push(market); }
-  if (month) { clauses.push("x.effective_award_date IS NOT NULL AND x.effective_award_date != '' AND strftime('%Y-%m', x.effective_award_date) = ?"); params.push(month); }
+  if ((months && months.length) || (start && end)) {
+    clauses.push(periodClause('x.effective_award_date', { start, end, months }, params));
+  }
   const sql = `
     SELECT * FROM (${BID_SELECT}) x
     WHERE ${clauses.join(' AND ')}

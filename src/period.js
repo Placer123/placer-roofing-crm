@@ -5,6 +5,7 @@
 export const PERIODS = [
   { id: 'week', label: 'This Week' },
   { id: 'month', label: 'This Month' },
+  { id: 'quarter', label: 'This Quarter' },
   { id: 'ytd', label: 'Year to Date' },
 ];
 
@@ -18,6 +19,12 @@ export function periodRange(period) {
     const monday = new Date(now);
     monday.setUTCDate(now.getUTCDate() - diffToMonday);
     return { start: monday.toISOString().slice(0, 10), end: todayStr };
+  }
+
+  if (period === 'quarter') {
+    const quarterStartMonth = Math.floor(now.getUTCMonth() / 3) * 3;
+    const first = new Date(Date.UTC(now.getUTCFullYear(), quarterStartMonth, 1));
+    return { start: first.toISOString().slice(0, 10), end: todayStr };
   }
 
   if (period === 'ytd') {

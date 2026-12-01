@@ -128,6 +128,37 @@ export function dashFilterOptions(selectedList = []) {
   return `<optgroup label="Quick range">${presetOpts}</optgroup><optgroup label="${year}">${monthOpts.join('')}</optgroup>`;
 }
 
+/**
+ * The Sales tab's "when" filter -- a plain single <select> (only one period
+ * applies at a time, same as it always has), but reorganized the way Josh
+ * asked: Current Month / Current Quarter / Year to Date quick presets up
+ * top, with every individual month tucked into an expandable "Pick a month"
+ * group below instead of cluttering the main list. "All months" stays the
+ * default so the tab still opens showing every Won bid, same as before.
+ * Looks back further than the Dashboard's dashFilterOptions (which only
+ * covers the current year) since Sales is often used to pull up an older
+ * month.
+ */
+export function salesPeriodOptions(current, monthsBack = 24, monthsForward = 2) {
+  const presets = [
+    { value: 'preset:month', label: 'Current Month' },
+    { value: 'preset:quarter', label: 'Current Quarter' },
+    { value: 'preset:ytd', label: 'Year to Date' },
+  ];
+  const presetOpts = presets
+    .map((p) => `<option value="${p.value}"${p.value === current ? ' selected' : ''}>${esc(p.label)}</option>`)
+    .join('');
+  const now = new Date();
+  const monthOpts = [];
+  for (let i = -monthsBack; i <= monthsForward; i++) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
+    const value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    monthOpts.push(`<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`);
+  }
+  return `<option value="">All months</option><optgroup label="Quick range">${presetOpts}</optgroup><optgroup label="Pick a month">${monthOpts.join('')}</optgroup>`;
+}
+
 export function money(value) {
   if (value === null || value === undefined || value === '') return '&mdash;';
   const n = Number(value);
