@@ -3,8 +3,23 @@ import { all, get, run } from '../db.js';
 const FIELDS = [
   'customer_id', 'itb_id', 'project_name', 'location', 'price', 'gm_percent', 'sales_status', 'estimator',
   'contract_type', 'vertical_market', 'roof_type', 'squares', 'market',
-  'delivered_date', 'next_follow_up_date', 'notes',
+  'delivered_date', 'award_date', 'next_follow_up_date', 'notes',
 ];
+
+// A bid's "effective" award date for Sales reporting: its own award_date
+// when set, falling back to delivered_date for a bid that was already Won
+// before award_date existed (see schema.sql) -- without this fallback,
+// every sale won before this feature shipped would simply vanish from
+// Sales the moment it's filtered/sorted by award date instead of delivered
+// date.
+const AWARD_DATE_EXPR = "COALESCE(NULLIF(b.award_date, ''), b.delivered_date)";
+
+/** Looks up a sales_status label's win probability (picklist weight), or null if the label/picklist row doesn't exist. */
+async function salesStatusProbability(label) {
+  if (!label) return null;
+  const row = await get("SELECT weight FROM picklists WHERE list_key = 'sales_status' AND label = ?", [label]);
+  return row ? row.weight : null;
+}
 
 // Every bid list/forecast query starts from this shape: the bid itself,
 // joined to its customer (for name + rep), joined to the two picklists whose
@@ -53,7 +68,8 @@ const BID_SELECT = `
       WHEN b.price IS NOT NULL AND b.gm_percent IS NOT NULL
       THEN ROUND(CAST(b.price * b.gm_percent / 100.0 AS NUMERIC), 2)::float8
       ELSE NULL
-    END AS gm_dollars
+    END AS gm_dollars,
+    ${AWARD_DATE_EXPR} AS effective_award_date
   FROM bids b
   LEFT JOIN customers c ON c.id = b.customer_id
   LEFT JOIN picklists ss ON ss.list_key = 'sales_status' AND ss.label = b.sales_status
@@ -70,6 +86,13 @@ export async function getBid(id) {
 }
 
 export async function createBid(data) {
+  // A bid created already in a Won status (e.g. converted straight from an
+  // ITB with sales_status pre-filled) still gets today's date as its award
+  // date, same as the update path below -- see that function's comment.
+  if (data.sales_status !== undefined && !data.award_date) {
+    const probability = await salesStatusProbability(data.sales_status);
+    if (probability === 100) data = { ...data, award_date: new Date().toISOString().slice(0, 10) };
+  }
   const cols = [];
   const placeholders = [];
   const params = [];
@@ -88,6 +111,23 @@ export async function createBid(data) {
 export async function updateBid(id, data) {
   const existing = await get('SELECT * FROM bids WHERE id = ?', [id]);
   if (!existing) return null;
+
+  // The moment a bid's sales_status is changed TO a Won (100%-weighted)
+  // status FROM something that wasn't already Won, default its award_date
+  // to today -- the date it was actually won -- so Sales reports it in the
+  // right month. Never touches delivered_date (the original bid entry
+  // date). A caller that explicitly passes its own award_date (e.g. a
+  // manual correction) is always left alone.
+  if (data.sales_status !== undefined && !data.award_date && data.sales_status !== existing.sales_status) {
+    const [newProbability, oldProbability] = await Promise.all([
+      salesStatusProbability(data.sales_status),
+      salesStatusProbability(existing.sales_status),
+    ]);
+    if (newProbability === 100 && oldProbability !== 100) {
+      data = { ...data, award_date: new Date().toISOString().slice(0, 10) };
+    }
+  }
+
   const sets = [];
   const params = [];
   for (const f of FIELDS) {
@@ -137,17 +177,17 @@ export async function pipelineForecastTotal({ month, rep, market } = {}) {
   return items.reduce((sum, b) => sum + (b.weighted_value || 0), 0);
 }
 
-/** Won sales: bids whose sales status probability is exactly 100. */
+/** Won sales: bids whose sales status probability is exactly 100. Grouped/sorted by effective_award_date (the date actually won, falling back to delivered_date for older data -- see AWARD_DATE_EXPR), not delivered_date. */
 export async function listWonBids({ month, rep, market, limit = 1000, offset = 0 } = {}) {
   const clauses = ['x.probability = 100'];
   const params = [];
   if (rep) { clauses.push('x.rep = ?'); params.push(rep); }
   if (market) { clauses.push('x.market = ?'); params.push(market); }
-  if (month) { clauses.push("x.delivered_date IS NOT NULL AND x.delivered_date != '' AND strftime('%Y-%m', x.delivered_date) = ?"); params.push(month); }
+  if (month) { clauses.push("x.effective_award_date IS NOT NULL AND x.effective_award_date != '' AND strftime('%Y-%m', x.effective_award_date) = ?"); params.push(month); }
   const sql = `
     SELECT * FROM (${BID_SELECT}) x
     WHERE ${clauses.join(' AND ')}
-    ORDER BY x.delivered_date DESC
+    ORDER BY x.effective_award_date DESC
     LIMIT ? OFFSET ?
   `;
   params.push(Number(limit), Number(offset));
@@ -213,10 +253,10 @@ export async function bidDollarsOut({ start, end, months, rep, contractType, mar
   return row || { total: 0, count: 0 };
 }
 
-/** Total $ of Won bids delivered within a date range - dashboard's Sales tile. */
+/** Total $ of Won bids within a date range, grouped by when they were actually won (effective_award_date) - dashboard's Sales tile. */
 export async function salesTotalForPeriod({ start, end, months, rep, contractType, market } = {}) {
   const params = [];
-  const clauses = ['x.probability = 100', periodClause('x.delivered_date', { start, end, months }, params)];
+  const clauses = ['x.probability = 100', periodClause('x.effective_award_date', { start, end, months }, params)];
   if (rep) { clauses.push('x.rep = ?'); params.push(rep); }
   if (contractType) { clauses.push('x.contract_type = ?'); params.push(contractType); }
   if (market) { clauses.push('x.market = ?'); params.push(market); }

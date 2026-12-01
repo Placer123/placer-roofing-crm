@@ -1,8 +1,8 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
-import { money, dashFilterOptions, marketFilterSelect } from './form-helpers.js';
+import { money, dashFilterOptions, marketFilterSelect, projectLabel, bidCustomerName } from './form-helpers.js';
 
-export function renderDashboard({ periodStats, killRatio, counts, upcomingTasks, recentLeads, reps, contractTypes, query, flash }) {
+export function renderDashboard({ periodStats, killRatio, counts, upcomingTasks, recentLeads, recentSales, recentBids, reps, contractTypes, query, flash }) {
   const selectedFilters = Array.isArray(query.dash_filter) ? query.dash_filter : (query.dash_filter ? [query.dash_filter] : []);
   const repOptions = reps.map((r) => `<option value="${esc(r)}"${r === query.rep ? ' selected' : ''}>${esc(r)}</option>`).join('');
   const contractTypeOptions = (contractTypes || []).map((t) => `<option value="${esc(t.label)}"${t.label === query.contract_type ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
@@ -33,6 +33,22 @@ export function renderDashboard({ periodStats, killRatio, counts, upcomingTasks,
       <td>${esc(c.created_at)}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="3" class="empty">No leads yet.</td></tr>';
+
+  const salesRows = (recentSales || []).map((b) => `
+    <tr>
+      <td><a href="/bids/${b.id}/edit">${esc(projectLabel(b))}</a>${b.project_name ? `<div class="muted small">${esc(bidCustomerName(b))}</div>` : ''}</td>
+      <td>${esc(b.rep) || '&mdash;'}</td>
+      <td>${money(b.price)}</td>
+      <td>${esc(b.effective_award_date) || '&mdash;'}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="empty">No sales yet.</td></tr>';
+
+  const bidRows = (recentBids || []).map((b) => `
+    <tr>
+      <td><a href="/bids/${b.id}/edit">${esc(projectLabel(b))}</a>${b.project_name ? `<div class="muted small">${esc(bidCustomerName(b))}</div>` : ''}</td>
+      <td>${esc(b.rep) || '&mdash;'}</td>
+      <td>${money(b.price)}</td>
+      <td>${esc(b.sales_status) || '&mdash;'}</td>
+    </tr>`).join('') || '<tr><td colspan="4" class="empty">No bids yet.</td></tr>';
 
   const killRatioDisplay = killRatio.ratio === null ? '&mdash;' : `${killRatio.ratio.toFixed(0)}%`;
   const killRatioDollarDisplay = killRatio.dollarRatio === null ? '&mdash;' : `${killRatio.dollarRatio.toFixed(0)}%`;
@@ -84,6 +100,25 @@ export function renderDashboard({ periodStats, killRatio, counts, upcomingTasks,
       <div class="stat-card"><div class="stat-value">${counts.openTasks}</div><div class="stat-label">Open Follow-ups</div></div>
       <div class="stat-card"><div class="stat-value">${counts.pastDueTasks}</div><div class="stat-label">Past Due Follow-ups</div><div class="stat-sub">Across all reps</div></div>
       <div class="stat-card"><div class="stat-value">${counts.documents}</div><div class="stat-label">Documents Linked</div></div>
+    </div>
+
+    <div class="detail-grid">
+      <div class="card">
+        <h3>Recent sales</h3>
+        <table class="data-table compact">
+          <thead><tr><th>Project</th><th>Rep</th><th>Price</th><th>Won</th></tr></thead>
+          <tbody>${salesRows}</tbody>
+        </table>
+        <a class="btn btn-small" href="/sales">View sales</a>
+      </div>
+      <div class="card">
+        <h3>Recent bids</h3>
+        <table class="data-table compact">
+          <thead><tr><th>Project</th><th>Rep</th><th>Price</th><th>Status</th></tr></thead>
+          <tbody>${bidRows}</tbody>
+        </table>
+        <a class="btn btn-small" href="/projects">View all bids</a>
+      </div>
     </div>
 
     <div class="detail-grid">

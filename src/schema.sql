@@ -131,6 +131,14 @@ CREATE TABLE IF NOT EXISTS bids (
   squares               DOUBLE PRECISION,
   market                TEXT DEFAULT '',
   delivered_date        TEXT DEFAULT '',
+  -- The date this bid's sales_status was actually moved to a 100%-weighted
+  -- ("Won") status -- defaulted automatically by models/bids.js the moment
+  -- that happens, so Sales reports the deal in the month it was really won,
+  -- not the month it was originally delivered/entered (delivered_date is
+  -- never touched by that). Blank for any bid not currently/previously Won,
+  -- and for a bid won before this column existed -- see awardDateExpr in
+  -- models/bids.js for how that older data is still handled.
+  award_date            TEXT DEFAULT '',
   next_follow_up_date   TEXT DEFAULT '',
   notes                 TEXT DEFAULT '',
   created_at            TEXT NOT NULL DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')),

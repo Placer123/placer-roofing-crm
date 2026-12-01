@@ -165,6 +165,10 @@ async function init() {
   // table that already exists.
   await ensureColumn('itb_attachments', 'data', 'BYTEA');
 
+  // The date a bid was actually moved to a Won status -- see schema.sql's
+  // comment on this column and models/bids.js's awardDateExpr.
+  await ensureColumn('bids', 'award_date', "TEXT DEFAULT ''");
+
   /**
    * One-time cleanup for a bug where a bid could end up with more than one
    * open follow-up task at once (e.g. completing one auto-scheduled the

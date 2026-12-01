@@ -22,7 +22,7 @@ export function renderSales({ items, killRatio, reps, query, flash }) {
       <td>${pct(b.gm_percent)} <span class="muted small">(${money(b.gm_dollars)})</span></td>
       <td>${esc(b.contract_type) || '&mdash;'}</td>
       <td>${esc(b.vertical_market) || '&mdash;'}</td>
-      <td>${esc(b.delivered_date) || '&mdash;'}</td>
+      <td>${esc(b.effective_award_date) || '&mdash;'}</td>
       <td><a class="btn btn-tiny" href="/bids/${b.id}/edit">Edit</a></td>
     </tr>`;
   }).join('') || '<tr><td colspan="8" class="empty">No won bids match these filters.</td></tr>';
@@ -33,7 +33,7 @@ export function renderSales({ items, killRatio, reps, query, flash }) {
     <div class="page-header">
       <h1>Sales</h1>
     </div>
-    <p class="muted">Bids marked "Won" (100% sales status), based on the bid's delivered date.</p>
+    <p class="muted">Bids marked "Won" (100% sales status), grouped by the date each one was actually won -- not its original bid/delivered date.</p>
 
     <form class="filter-bar" method="get" action="/sales">
       <select name="month">
@@ -58,7 +58,7 @@ export function renderSales({ items, killRatio, reps, query, flash }) {
     </div>
 
     <table class="data-table">
-      <thead><tr><th>Project</th><th>Rep</th><th>Price</th><th>GM</th><th>Type</th><th>Market</th><th>Delivered</th><th></th></tr></thead>
+      <thead><tr><th>Project</th><th>Rep</th><th>Price</th><th>GM</th><th>Type</th><th>Market</th><th>Won</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
   `;

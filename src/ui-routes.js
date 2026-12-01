@@ -400,10 +400,12 @@ export function registerUiRoutes(router) {
     const upcomingTasks = await Tasks.listTasks({ status: 'open', limit: 8 });
     const recentLeadsRaw = await Customers.listCustomers({ recordType: 'lead', limit: 8 });
     const recentLeads = await Promise.all(recentLeadsRaw.map(async (c) => ({ ...c, project_name: await Bids.latestProjectNameForCustomer(c.id) })));
+    const recentSales = await Bids.listWonBids({ rep, market, limit: 8 });
+    const recentBids = await Bids.listAllBids({ limit: 8 });
 
     const dashFilterSelection = months.length ? months : [`preset:${effective.period || 'month'}`];
     sendHtml(res, 200, renderDashboard({
-      periodStats, killRatio: killRatioStat, counts, upcomingTasks, recentLeads,
+      periodStats, killRatio: killRatioStat, counts, upcomingTasks, recentLeads, recentSales, recentBids,
       reps: await allRepOptions(), contractTypes: await Picklists.listItems('contract_type'),
       query: { dash_filter: dashFilterSelection, rep: effective.rep, contract_type: effective.contract_type, market: effective.market },
       flash: flashFromQuery(query),

@@ -99,6 +99,7 @@ export function renderBidForm({ bid, customer, customers, documents, picklists, 
       <label>Price ($)<input type="number" step="any" name="price" value="${b.price ?? ''}"></label>
       <label>GM %<input type="number" step="any" name="gm_percent" value="${b.gm_percent ?? ''}"></label>
       <label>Sales Status ${pickSelect({ name: 'sales_status', items: picklists.sales_status, current: b.sales_status, placeholder: '-- select status --' })}</label>
+      <label>Award Date <span class="muted small">(auto-filled with today's date the moment Sales Status is moved to Won -- edit only to correct it)</span><input type="date" name="award_date" value="${esc(toDateInputValue(b.award_date))}"></label>
       <label>Estimator ${pickSelect({ name: 'estimator', items: picklists.estimator, current: b.estimator, placeholder: '-- select estimator --' })}</label>
       <label>Contract Type ${pickSelect({ name: 'contract_type', items: picklists.contract_type, current: b.contract_type, placeholder: '-- select type --' })}</label>
       <label>Vertical Market ${pickSelect({ name: 'vertical_market', items: picklists.vertical_market, current: b.vertical_market, placeholder: '-- select market --' })}</label>
