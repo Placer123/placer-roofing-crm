@@ -90,8 +90,12 @@ export function renderPipeline({ forecastBids, reps, query, flash }) {
     </div>
 
     <form class="filter-bar" method="get" action="/pipeline">
+      <select name="date_field">
+        <option value="bid"${query.date_field === 'close' ? '' : ' selected'}>Filter by Bid Date</option>
+        <option value="close"${query.date_field === 'close' ? ' selected' : ''}>Filter by Expected Close Date</option>
+      </select>
       <select name="month">
-        <option value="">All months (by expected close)</option>
+        <option value="">All months</option>
         ${monthOptions(query.month)}
       </select>
       <select name="rep">

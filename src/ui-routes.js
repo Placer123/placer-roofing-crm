@@ -650,7 +650,11 @@ export function registerUiRoutes(router) {
 
   // --- Pipeline ------------------------------------------------------------
   router.get('/pipeline', async (req, res, params, query) => {
-    const forecastBids = await Bids.listPipelineBids({ month: query.month, rep: query.rep, market: query.market, limit: 1000 });
+    // query.date_field is 'close' to filter/sort by expected close date;
+    // anything else (including not set at all) means bid/delivered date --
+    // Josh's requested default. See pages/pipeline.js for the dropdown.
+    const dateField = query.date_field === 'close' ? 'expected_close_date' : 'delivered_date';
+    const forecastBids = await Bids.listPipelineBids({ month: query.month, dateField, rep: query.rep, market: query.market, limit: 1000 });
     sendHtml(res, 200, renderPipeline({ forecastBids, reps: await allRepOptions(), query, flash: flashFromQuery(query) }));
   });
 

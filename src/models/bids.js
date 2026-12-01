@@ -155,25 +155,35 @@ export async function deleteBid(id) {
   return changes > 0;
 }
 
-/** Open pipeline: bids whose sales status probability is strictly between 0 and 100. */
-export async function listPipelineBids({ month, rep, market, limit = 1000, offset = 0 } = {}) {
+/**
+ * Open pipeline: bids whose sales status probability is strictly between 0
+ * and 100. `month` can filter (and sort) by either date column -- `dateField`
+ * picks which: 'delivered_date' (the date the bid itself went out -- "bid
+ * date") or 'expected_close_date' (delivered_date + forecast days for that
+ * contract type). Defaults to 'expected_close_date' so existing callers
+ * (the public API included) keep their exact prior behavior unchanged;
+ * the Pipeline UI itself asks for 'delivered_date' as its own default --
+ * see the /pipeline route.
+ */
+export async function listPipelineBids({ month, dateField = 'expected_close_date', rep, market, limit = 1000, offset = 0 } = {}) {
   const clauses = ['x.probability IS NOT NULL', 'x.probability > 0', 'x.probability < 100'];
   const params = [];
   if (rep) { clauses.push('x.rep = ?'); params.push(rep); }
   if (market) { clauses.push('x.market = ?'); params.push(market); }
-  if (month) { clauses.push("x.expected_close_date IS NOT NULL AND strftime('%Y-%m', x.expected_close_date) = ?"); params.push(month); }
+  const dateCol = dateField === 'delivered_date' ? 'x.delivered_date' : 'x.expected_close_date';
+  if (month) { clauses.push(`${dateCol} IS NOT NULL AND ${dateCol} != '' AND strftime('%Y-%m', ${dateCol}) = ?`); params.push(month); }
   const sql = `
     SELECT * FROM (${BID_SELECT}) x
     WHERE ${clauses.join(' AND ')}
-    ORDER BY (x.expected_close_date IS NULL), x.expected_close_date ASC
+    ORDER BY (${dateCol} IS NULL OR ${dateCol} = ''), ${dateCol} ASC
     LIMIT ? OFFSET ?
   `;
   params.push(Number(limit), Number(offset));
   return all(sql, params);
 }
 
-export async function pipelineForecastTotal({ month, rep, market } = {}) {
-  const items = await listPipelineBids({ month, rep, market, limit: 100000 });
+export async function pipelineForecastTotal({ month, dateField, rep, market } = {}) {
+  const items = await listPipelineBids({ month, dateField, rep, market, limit: 100000 });
   return items.reduce((sum, b) => sum + (b.weighted_value || 0), 0);
 }
 
