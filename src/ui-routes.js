@@ -9,7 +9,7 @@ import * as CloseDays from './models/closeDays.js';
 import * as Itbs from './models/itbs.js';
 import * as ItbAttachments from './models/itbAttachments.js';
 import * as Users from './models/users.js';
-import { parseEmailFile, extractGcInfo } from './email-parser.js';
+import { parseEmailFile } from './email-parser.js';
 import { renderCustomerList, renderCustomerForm, renderCustomerDetail } from './pages/customers.js';
 import { renderPipeline } from './pages/pipeline.js';
 import { renderTasks } from './pages/tasks.js';
@@ -25,7 +25,6 @@ import { renderBidCalendar, monthGridWeeks, filterQS } from './pages/calendar.js
 import { renderItbForm, renderConvertItbForm } from './pages/itbs.js';
 import { renderUsers } from './pages/users.js';
 import { renderRepDashboard } from './pages/repDashboard.js';
-import { customerDisplayName } from './pages/form-helpers.js';
 import { STAGES } from './constants.js';
 import { periodRange } from './period.js';
 import { getCurrentUser } from './request-context.js';
@@ -279,19 +278,22 @@ function flashFromQuery(query) {
 }
 
 /**
- * Best-effort: scrubs a dropped email (.msg or .eml) for GC (General
- * Contractor) contact info and links it onto the ITB's "Customers / GCs
- * bidding this project" list automatically -- matching an existing customer
- * by email or company name first, so dragging in a second/third GC's email
- * on an already-created ITB doesn't require going to Customers and adding
- * them by hand first. Also backfills the ITB's source_subject/source_from/
- * source_received_at from the first email dropped on it, same fields the
- * calendar's "dropped as text" fallback path has always filled in -- the
- * "dropped as a file" path (the normal case, an actual .msg/.eml) never did
- * until now. Returns a small summary object for the upload response so the
- * browser can tell the user what got detected/linked, or null if nothing
- * usable could be pulled out of this particular email -- never throws, so a
- * file this can't parse still just gets saved as a plain attachment.
+ * Backfills an ITB's source_subject/source_from/source_received_at from the
+ * first email dropped on it (same fields the calendar's "dropped as text"
+ * fallback path has always filled in -- the "dropped as a file" path, an
+ * actual .msg/.eml, never did until this existed). Never throws, so a file
+ * this can't parse still just gets saved as a plain attachment.
+ *
+ * This used to also guess a GC's name/company out of the email and
+ * auto-create/auto-link a customer onto the ITB -- removed per Josh: an ITB
+ * is often bid out to more than one GC at once, auto-filling one whoever-
+ * the-email-happened-to-be-from was never reliably the right one to pick,
+ * and a wrong auto-add just meant cleanup later. Pick the actual GC(s) from
+ * the "Customers / GCs bidding this project" list on the form instead --
+ * that's the one place this is ever actually correct. Always returns null
+ * now (no auto-detected customer to report); kept as a function, rather
+ * than inlined at the one call site, so the subject/sender backfill above
+ * still reads as its own clearly-named step.
  */
 async function scrubEmailForGc(itb, buffer, filename) {
   const parsed = parseEmailFile(buffer, filename);
@@ -302,38 +304,7 @@ async function scrubEmailForGc(itb, buffer, filename) {
       source_received_at: parsed.receivedAt || '',
     });
   }
-  const info = extractGcInfo(parsed);
-  // Require an actual name (company or contact) before auto-linking anything
-  // -- a bare email address with no name attached isn't enough to safely
-  // guess who's bidding (that was the bug: the sending address itself was
-  // getting added as the customer). See extractGcInfo's doc comment.
-  if (!info.companyName && !info.contactName) return null;
-
-  let customer = (info.email && await Customers.findByEmail(info.email)) || (info.companyName && await Customers.findByCompanyName(info.companyName)) || null;
-  let created = false;
-  if (!customer) {
-    const [firstName, ...rest] = (info.contactName || '').split(' ');
-    customer = await Customers.createCustomer({
-      record_type: 'lead',
-      stage: 'estimate_sent',
-      company_name: info.companyName || '',
-      first_name: firstName || '',
-      last_name: rest.join(' '),
-      email: info.email || '',
-      phone: info.phone || '',
-      assigned_to: itb.assigned_to || '',
-      market: itb.market || '',
-    });
-    created = true;
-  }
-
-  const linkedIds = (await Itbs.listLinkedCustomers(itb.id)).map((c) => c.id);
-  let linked = false;
-  if (!linkedIds.includes(customer.id)) {
-    await Itbs.setLinkedCustomers(itb.id, [...linkedIds, customer.id]);
-    linked = true;
-  }
-  return { name: customerDisplayName(customer), created, linked };
+  return null;
 }
 
 export function registerUiRoutes(router) {

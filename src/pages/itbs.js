@@ -24,7 +24,7 @@ function attachmentsSectionHtml(itbId, attachments) {
   return `
     <div class="full-width section-heading">
       <h3>Email Attachments</h3>
-      <p class="muted small">Drag the original email(s) straight from Outlook here &mdash; one per GC if more than one is bidding this project &mdash; then open one any time to see the links inside. Each one dropped is also scrubbed for the sender's company/contact info and auto-added to the "Customers / GCs bidding this project" list below &mdash; it's a best-effort guess, so double check it landed on the right customer.</p>
+      <p class="muted small">Drag the original email(s) straight from Outlook here &mdash; one per GC if more than one is bidding this project &mdash; then open one any time to see the links inside. Pick the GC(s) actually bidding this project yourself in the "Customers / GCs bidding this project" list below &mdash; dropping an email here no longer guesses at who to add.</p>
     </div>
     <div class="full-width">
       <div class="attachment-dropzone" data-itb-id="${itbId}">

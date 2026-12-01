@@ -147,11 +147,11 @@ export function bidCustomerName(b) {
   return b.customer_id ? `#${b.customer_id}` : 'No customer yet';
 }
 
-/** A customer's display name for dropdown options -- includes the company name alongside the personal name so GCs/companies are easy to spot in long lists. */
+/** A customer's display name for dropdown options -- the company/GC name first (that's almost always what you're scanning a list of customers/GCs for -- which company this is), falling back to the contact's own name only when there's no company on file (e.g. a residential customer). The contact name still follows, as secondary context, when there is a company. */
 export function customerDisplayName(c) {
   const name = [c.first_name, c.last_name].filter(Boolean).join(' ');
-  if (name && c.company_name) return `${name} — ${c.company_name}`;
-  return name || c.company_name || `#${c.id}`;
+  if (c.company_name && name) return `${c.company_name} — ${name}`;
+  return c.company_name || name || `#${c.id}`;
 }
 
 /** How a project/bid should be identified first: its Project Name, falling back to the customer's name for older bids that predate that field. */
