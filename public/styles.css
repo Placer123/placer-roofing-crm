@@ -540,6 +540,7 @@ a:hover { text-decoration: underline; }
 .searchable-select-option:hover { background: #eef2ff; }
 .searchable-select-clear { color: var(--muted); border-bottom: 1px solid var(--border); }
 .searchable-select-empty { padding: 0.45rem 0.65rem; font-size: 0.85rem; color: var(--muted); }
+.searchable-multiselect { display: flex; flex-direction: column; gap: 0.4rem; }
 
 .drag-handle { cursor: grab; color: var(--muted); text-align: center; width: 1.5rem; user-select: none; }
 .dropdown-table tbody tr.dragging-row { opacity: 0.4; background: #eef2ff; }

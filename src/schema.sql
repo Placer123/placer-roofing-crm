@@ -43,6 +43,25 @@ CREATE INDEX IF NOT EXISTS idx_customers_stage ON customers(stage);
 CREATE INDEX IF NOT EXISTS idx_customers_state ON customers(state);
 CREATE INDEX IF NOT EXISTS idx_customers_branch ON customers(branch);
 
+-- Additional people at a customer/GC -- a company often has more than one
+-- person who matters on a bid (the estimator who sent the ITB, the PM who
+-- signs off, etc.), separate from the one first/last/email/phone already on
+-- the customer record itself (that single contact still works fine for a
+-- straightforward residential customer with just one point of contact).
+-- Deliberately just a name + email per Josh -- nothing else list-specific
+-- lives here, and nowhere else in the app enumerates these as separate
+-- dropdown options: a customer/GC is still always one dropdown entry.
+CREATE TABLE IF NOT EXISTS customer_contacts (
+  id            SERIAL PRIMARY KEY,
+  customer_id   INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  first_name    TEXT DEFAULT '',
+  last_name     TEXT DEFAULT '',
+  email         TEXT DEFAULT '',
+  created_at    TEXT NOT NULL DEFAULT (to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_customer_contacts_customer_id ON customer_contacts(customer_id);
+
 -- Logins. role='manager' sees everything; role='rep' is scoped to one
 -- person's own book of business, matched by rep_label against the Sales Rep
 -- picklist / a bid's own Estimator (or its customer's assigned_to as a

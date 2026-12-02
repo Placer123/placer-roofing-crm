@@ -36,7 +36,7 @@ export function renderSales({ items, killRatio, reps, query, flash }) {
     <p class="muted">Bids marked "Won" (100% sales status), grouped by the date each one was actually won -- not its original bid/delivered date.</p>
 
     <form class="filter-bar" method="get" action="/sales">
-      <select name="month">
+      <select name="month" multiple size="6" title="Ctrl/Cmd-click to pick more than one month; leave blank for all time">
         ${salesPeriodOptions(query.month)}
       </select>
       <select name="rep">

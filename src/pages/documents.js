@@ -1,6 +1,7 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
 import { DOC_TYPES } from '../constants.js';
+import { customerDisplayName, sortCustomersForPicker } from './form-helpers.js';
 
 function customerName(d) {
   const name = [d.first_name, d.last_name].filter(Boolean).join(' ');
@@ -21,10 +22,7 @@ export function renderDocuments({ items, customers, query, flash }) {
       </td>
     </tr>`).join('') || '<tr><td colspan="5" class="empty">No documents linked yet.</td></tr>';
 
-  const customerOptions = customers.map((c) => {
-    const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.company_name || `#${c.id}`;
-    return `<option value="${c.id}">${esc(name)}</option>`;
-  }).join('');
+  const customerOptions = sortCustomersForPicker(customers).map((c) => `<option value="${c.id}">${esc(customerDisplayName(c))}</option>`).join('');
 
   const body = `
     <div class="page-header">
@@ -57,7 +55,7 @@ export function renderDocuments({ items, customers, query, flash }) {
           </select>
         </label>
         <label>Customer (optional)
-          <select name="customer_id">
+          <select name="customer_id" class="js-searchable" data-placeholder="Search customers...">
             <option value="">&mdash; none &mdash;</option>
             ${customerOptions}
           </select>

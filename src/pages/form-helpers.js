@@ -129,24 +129,27 @@ export function dashFilterOptions(selectedList = []) {
 }
 
 /**
- * The Sales tab's "when" filter -- a plain single <select> (only one period
- * applies at a time, same as it always has), but reorganized the way Josh
- * asked: Current Month / Current Quarter / Year to Date quick presets up
- * top, with every individual month tucked into an expandable "Pick a month"
- * group below instead of cluttering the main list. "All months" stays the
- * default so the tab still opens showing every Won bid, same as before.
- * Looks back further than the Dashboard's dashFilterOptions (which only
- * covers the current year) since Sales is often used to pull up an older
- * month.
+ * The Sales tab's "when" filter -- a <select multiple>, same convention as
+ * the Dashboard's dashFilterOptions below: Current Month / Current Quarter /
+ * Year to Date quick presets, plus an expandable "Pick one or more months"
+ * group for picking any specific month(s) instead (picking a specific month
+ * overrides a preset pick -- see periodClause in models/bids.js, which
+ * already prefers an explicit `months` list over a start/end range when both
+ * are sent). Leaving everything unselected means no date filter at all --
+ * every Won bid regardless of when it was won -- same as the old blank "All
+ * months" option before this became a multi-select. Looks back further than
+ * dashFilterOptions (which only covers the current year) since Sales is
+ * often used to pull up an older month.
  */
-export function salesPeriodOptions(current, monthsBack = 24, monthsForward = 2) {
+export function salesPeriodOptions(selectedList = [], monthsBack = 24, monthsForward = 2) {
+  const selected = Array.isArray(selectedList) ? selectedList : [selectedList].filter(Boolean);
   const presets = [
     { value: 'preset:month', label: 'Current Month' },
     { value: 'preset:quarter', label: 'Current Quarter' },
     { value: 'preset:ytd', label: 'Year to Date' },
   ];
   const presetOpts = presets
-    .map((p) => `<option value="${p.value}"${p.value === current ? ' selected' : ''}>${esc(p.label)}</option>`)
+    .map((p) => `<option value="${p.value}"${selected.includes(p.value) ? ' selected' : ''}>${esc(p.label)}</option>`)
     .join('');
   const now = new Date();
   const monthOpts = [];
@@ -154,9 +157,9 @@ export function salesPeriodOptions(current, monthsBack = 24, monthsForward = 2) 
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + i, 1));
     const value = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
     const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-    monthOpts.push(`<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`);
+    monthOpts.push(`<option value="${value}"${selected.includes(value) ? ' selected' : ''}>${label}</option>`);
   }
-  return `<option value="">All months</option><optgroup label="Quick range">${presetOpts}</optgroup><optgroup label="Pick a month">${monthOpts.join('')}</optgroup>`;
+  return `<optgroup label="Quick range">${presetOpts}</optgroup><optgroup label="Pick one or more months">${monthOpts.join('')}</optgroup>`;
 }
 
 export function money(value) {
@@ -183,6 +186,20 @@ export function customerDisplayName(c) {
   const name = [c.first_name, c.last_name].filter(Boolean).join(' ');
   if (c.company_name && name) return `${c.company_name} — ${name}`;
   return c.company_name || name || `#${c.id}`;
+}
+
+/**
+ * Sorts a list of customers for a picking dropdown (ITB, Bid, Project forms)
+ * alphabetically by whatever customerDisplayName would show -- company/GC
+ * name first, falling back to the contact's own name -- instead of
+ * Customers.listCustomers' own default (most recently updated first), which
+ * made a long customer list hard to scan through when picking one. The main
+ * Customers list page keeps its own separate order/search, unaffected.
+ */
+export function sortCustomersForPicker(customers) {
+  return [...(customers || [])].sort((a, b) =>
+    customerDisplayName(a).localeCompare(customerDisplayName(b), undefined, { sensitivity: 'base' })
+  );
 }
 
 /** How a project/bid should be identified first: its Project Name, falling back to the customer's name for older bids that predate that field. */

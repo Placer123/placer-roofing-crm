@@ -1,6 +1,6 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
-import { pickSelect, marketSelect, money, pct, projectLabel, customerDisplayName, toDateInputValue } from './form-helpers.js';
+import { pickSelect, marketSelect, money, pct, projectLabel, customerDisplayName, toDateInputValue, sortCustomersForPicker } from './form-helpers.js';
 import { DOC_TYPES } from '../constants.js';
 
 function customerName(c) {
@@ -53,7 +53,8 @@ export function renderBidForm({ bid, customer, customers, documents, picklists, 
   // an existing bid always shows whatever's actually saved, even if blank.
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  const customerOptions = (customers || []).map((c) => {
+  const sortedCustomers = sortCustomersForPicker(customers);
+  const customerOptions = sortedCustomers.map((c) => {
     const loc = [c.city, c.state].filter(Boolean).join(', ');
     const selected = hasCustomer && c.id === customer.id ? ' selected' : '';
     return `<option value="${c.id}"${selected}>${esc(customerDisplayName(c))}${loc ? ` — ${esc(loc)}` : ''}</option>`;
@@ -63,7 +64,7 @@ export function renderBidForm({ bid, customer, customers, documents, picklists, 
   // on a brand-new bid) -- the same GC can't be both the primary customer
   // and an "additional" one on the same bid.
   const primaryId = hasCustomer ? customer.id : null;
-  const additionalOptions = (customers || [])
+  const additionalOptions = sortedCustomers
     .filter((c) => c.id !== primaryId)
     .map((c) => {
       const loc = [c.city, c.state].filter(Boolean).join(', ');
@@ -90,7 +91,7 @@ export function renderBidForm({ bid, customer, customers, documents, picklists, 
         </select>
       </label>` : ''}
       <label class="full-width">Additional customers / GCs <span class="muted small">(often you'll bid the same job to more than one GC -- select all the other customers also bidding this project, besides the primary one above)</span>
-        <select name="additional_customer_ids" multiple size="5">
+        <select name="additional_customer_ids" multiple size="5" class="js-searchable-multi" data-placeholder="Search customers...">
           ${additionalOptions}
         </select>
       </label>

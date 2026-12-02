@@ -1,6 +1,6 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
-import { pickSelect, marketSelect, fileSize, customerDisplayName, toDateInputValue } from './form-helpers.js';
+import { pickSelect, marketSelect, fileSize, customerDisplayName, toDateInputValue, sortCustomersForPicker } from './form-helpers.js';
 
 // IMPORTANT: this section is embedded inside the main <form class="itb-form">
 // in the template below, so it must never contain a nested <form> of its
@@ -53,7 +53,7 @@ export function renderItbForm({ itb, linkedCustomerIds, customers, picklists, re
   // "everything". See filterQS in pages/calendar.js, which builds this.
   const qs = returnQS ? `?${returnQS}` : '';
 
-  const customerOptions = customers.map((c) => {
+  const customerOptions = sortCustomersForPicker(customers).map((c) => {
     const loc = [c.city, c.state].filter(Boolean).join(', ');
     const selected = linkedCustomerIds.includes(c.id) ? ' selected' : '';
     return `<option value="${c.id}"${selected}>${esc(customerDisplayName(c))}${loc ? ` — ${esc(loc)}` : ''}</option>`;
@@ -96,7 +96,7 @@ export function renderItbForm({ itb, linkedCustomerIds, customers, picklists, re
       </label>
 
       <label class="full-width">Customers / GCs bidding this project <span class="muted small">(select all that apply — some projects have more than one GC bidding)</span>
-        <select name="customer_ids" multiple size="6">
+        <select name="customer_ids" multiple size="6" class="js-searchable-multi" data-placeholder="Search customers...">
           ${customerOptions}
         </select>
       </label>
@@ -123,12 +123,13 @@ export function renderConvertItbForm({ itb, linkedCustomers, customers, picklist
   // Same default as New Project / New Bid: converting an ITB into a priced
   // bid is almost always being done the day it's delivered.
   const todayStr = new Date().toISOString().slice(0, 10);
-  const primaryOptions = customers.map((c) => {
+  const sortedCustomers = sortCustomersForPicker(customers);
+  const primaryOptions = sortedCustomers.map((c) => {
     const loc = [c.city, c.state].filter(Boolean).join(', ');
     return `<option value="${c.id}">${esc(customerDisplayName(c))}${loc ? ` — ${esc(loc)}` : ''}</option>`;
   }).join('');
 
-  const additionalOptions = customers.map((c) => `<option value="${c.id}">${esc(customerDisplayName(c))}</option>`).join('');
+  const additionalOptions = sortedCustomers.map((c) => `<option value="${c.id}">${esc(customerDisplayName(c))}</option>`).join('');
 
   const defaultPrimaryId = linkedCustomers[0]?.id || '';
 
@@ -164,7 +165,7 @@ export function renderConvertItbForm({ itb, linkedCustomers, customers, picklist
       <label class="full-width">Notes<textarea name="notes" rows="3">${esc(itb.notes || '')}</textarea></label>
 
       <label class="full-width">Additional customers <span class="muted small">(other GCs linked to this ITB, if any)</span>
-        <select name="additional_customer_ids" multiple size="6">
+        <select name="additional_customer_ids" multiple size="6" class="js-searchable-multi" data-placeholder="Search customers...">
           ${additionalOptions}
         </select>
       </label>

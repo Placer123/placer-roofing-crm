@@ -124,7 +124,7 @@ export function renderCustomerForm({ customer, salesReps = [], flash }) {
   return layout({ title: isEdit ? 'Edit Customer' : 'New Customer', active: '/customers', body, flash });
 }
 
-export function renderCustomerDetail({ customer, tasks, documents, bids, flash }) {
+export function renderCustomerDetail({ customer, tasks, documents, bids, contacts = [], flash }) {
   const c = customer;
   const taskRows = tasks.map((t) => `
     <tr class="${t.status === 'done' ? 'row-done' : ''}">
@@ -157,6 +157,17 @@ export function renderCustomerDetail({ customer, tasks, documents, bids, flash }
         </form>` : ''}
       </td>
     </tr>`).join('') || '<tr><td colspan="4" class="empty">No follow-up tasks yet.</td></tr>';
+
+  const contactRows = contacts.map((p) => `
+    <tr>
+      <td>${esc([p.first_name, p.last_name].filter(Boolean).join(' ')) || '&mdash;'}</td>
+      <td>${p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '&mdash;'}</td>
+      <td>
+        <form method="post" action="/customers/${c.id}/contacts/${p.id}/delete" onsubmit="return confirm('Remove this contact?')">
+          <button class="btn btn-tiny btn-danger" type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="3" class="empty">No additional contacts yet.</td></tr>';
 
   const docRows = documents.map((d) => `
     <tr>
@@ -197,6 +208,21 @@ export function renderCustomerDetail({ customer, tasks, documents, bids, flash }
           <dt>Assigned rep</dt><dd>${esc(c.assigned_to) || '&mdash;'}</dd>
           <dt>Notes</dt><dd class="notes">${esc(c.notes) || '&mdash;'}</dd>
         </dl>
+      </div>
+
+      <div class="card">
+        <h3>Contacts</h3>
+        <p class="muted small">Other people at this company -- the estimator who sent the ITB, the PM who signs off, etc. -- beyond the one contact above. These never show up as separate entries anywhere a customer/GC is picked from a list; it's always just this one company.</p>
+        <table class="data-table compact">
+          <thead><tr><th>Name</th><th>Email</th><th></th></tr></thead>
+          <tbody>${contactRows}</tbody>
+        </table>
+        <form class="inline-form" method="post" action="/customers/${c.id}/contacts">
+          <input type="text" name="first_name" placeholder="First name">
+          <input type="text" name="last_name" placeholder="Last name">
+          <input type="email" name="email" placeholder="Email">
+          <button class="btn btn-small" type="submit">Add contact</button>
+        </form>
       </div>
 
       <div class="card">

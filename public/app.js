@@ -16,6 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAttachmentDropzones();
   initRepeatRows();
   initSearchableSelects();
+  initSearchableMultiSelects();
   initDropdownReorder();
 });
 
@@ -114,6 +115,42 @@ function enhanceSearchableSelect(select) {
   input.addEventListener('blur', () => {
     // Delay so a click on a list item (mousedown) fires before we hide it.
     setTimeout(() => { list.hidden = true; setInputFromSelect(); }, 150);
+  });
+}
+
+// --- Searchable multi-select: adds a type-to-filter text box above a plain
+// <select multiple class="js-searchable-multi">, which stays visible and
+// fully native (its built-in multi-pick behavior -- Cmd/Ctrl-click, etc. --
+// is untouched). Filtering only ever hides non-matching options; anything
+// already selected stays visible even if the current search text wouldn't
+// otherwise match it, so narrowing the search can never silently drop a pick
+// out of view (or out of the submitted form). -------------------------------
+
+function initSearchableMultiSelects(root = document) {
+  root.querySelectorAll('select.js-searchable-multi').forEach(enhanceSearchableMultiSelect);
+}
+
+function enhanceSearchableMultiSelect(select) {
+  if (!select || select.dataset.searchEnhanced) return;
+  select.dataset.searchEnhanced = '1';
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'searchable-multiselect';
+  select.parentNode.insertBefore(wrapper, select);
+  wrapper.appendChild(select);
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'searchable-select-input';
+  input.autocomplete = 'off';
+  input.placeholder = select.dataset.placeholder || 'Type to filter...';
+  wrapper.insertBefore(input, select);
+
+  input.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    Array.from(select.options).forEach((opt) => {
+      opt.hidden = Boolean(q) && !opt.selected && !opt.textContent.toLowerCase().includes(q);
+    });
   });
 }
 

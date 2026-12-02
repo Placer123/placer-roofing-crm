@@ -1,6 +1,6 @@
 import { esc } from '../http-helpers.js';
 import { layout } from './layout.js';
-import { pickSelect, marketSelect, marketFilterSelect, money, pct, projectLabel, bidCustomerName, customerDisplayName } from './form-helpers.js';
+import { pickSelect, marketSelect, marketFilterSelect, money, pct, projectLabel, bidCustomerName, customerDisplayName, sortCustomersForPicker } from './form-helpers.js';
 
 export function renderProjectsList({ items, reps, picklists, query, flash }) {
   const rows = items.map((b) => {
@@ -87,12 +87,13 @@ export function renderProjectForm({ customers, picklists, flash }) {
   // being entered late.
   const todayStr = new Date().toISOString().slice(0, 10);
 
-  const customerOptions = customers.map((c) => {
+  const sortedCustomers = sortCustomersForPicker(customers);
+  const customerOptions = sortedCustomers.map((c) => {
     const loc = [c.city, c.state].filter(Boolean).join(', ');
     return `<option value="${c.id}">${esc(customerDisplayName(c))}${loc ? ` — ${esc(loc)}` : ''}</option>`;
   }).join('');
 
-  const additionalOptions = customers.map((c) => `<option value="${c.id}">${esc(customerDisplayName(c))}</option>`).join('');
+  const additionalOptions = sortedCustomers.map((c) => `<option value="${c.id}">${esc(customerDisplayName(c))}</option>`).join('');
 
   const body = `
     <div class="page-header">

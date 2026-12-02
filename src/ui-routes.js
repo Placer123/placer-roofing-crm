@@ -2,6 +2,7 @@ import { sendHtml, sendRedirect, readFormBody, sendJson, readJsonBody, readRawBo
 import * as Customers from './models/customers.js';
 import * as Tasks from './models/tasks.js';
 import * as Documents from './models/documents.js';
+import * as CustomerContacts from './models/customerContacts.js';
 import * as ApiKeys from './models/apiKeys.js';
 import * as Bids from './models/bids.js';
 import * as Picklists from './models/picklists.js';
@@ -460,7 +461,8 @@ export function registerUiRoutes(router) {
     const tasks = await Tasks.listTasks({ customerId: params.id });
     const documents = await Documents.listDocuments({ customerId: params.id });
     const bids = await Bids.listBidsLinkedToCustomer(params.id);
-    sendHtml(res, 200, renderCustomerDetail({ customer, tasks, documents, bids, flash: flashFromQuery(query) }));
+    const contacts = await CustomerContacts.listForCustomer(params.id);
+    sendHtml(res, 200, renderCustomerDetail({ customer, tasks, documents, bids, contacts, flash: flashFromQuery(query) }));
   });
 
   router.post('/customers/:id', async (req, res, params) => {
@@ -493,6 +495,25 @@ export function registerUiRoutes(router) {
       await Customers.updateCustomer(params.id, { stage: body.stage });
     }
     sendRedirect(res, '/pipeline');
+  });
+
+  // --- Contacts (additional people at a customer/GC, beyond the one
+  // first/last/email already on the customer record itself) ---------------
+  router.post('/customers/:id/contacts', async (req, res, params) => {
+    const customer = await Customers.getCustomer(params.id);
+    if (!customer) return sendHtml(res, 404, '<h1>Not found</h1>');
+    if (!canAccessOwner(customer.assigned_to)) return denyAccess(res);
+    const body = await readFormBody(req);
+    await CustomerContacts.addContact(params.id, { firstName: body.first_name, lastName: body.last_name, email: body.email });
+    sendRedirect(res, `/customers/${params.id}?flash=${encodeURIComponent('Contact added.')}`);
+  });
+
+  router.post('/customers/:id/contacts/:contactId/delete', async (req, res, params) => {
+    const customer = await Customers.getCustomer(params.id);
+    if (!customer) return sendHtml(res, 404, '<h1>Not found</h1>');
+    if (!canAccessOwner(customer.assigned_to)) return denyAccess(res);
+    await CustomerContacts.deleteContact(params.contactId);
+    sendRedirect(res, `/customers/${params.id}?flash=${encodeURIComponent('Contact removed.')}`);
   });
 
   // --- Tasks (global list + creation from a customer page) --------------
@@ -660,18 +681,19 @@ export function registerUiRoutes(router) {
 
   // --- Sales -----------------------------------------------------------------
   router.get('/sales', async (req, res, params, query) => {
-    // query.month is either blank (all time), a 'preset:month' / 'preset:quarter'
-    // / 'preset:ytd' quick range, or a specific 'YYYY-MM' picked from the
-    // expandable month list -- see salesPeriodOptions in pages/form-helpers.js.
-    let start, end, months;
-    if (query.month && query.month.startsWith('preset:')) {
-      ({ start, end } = periodRange(query.month.slice('preset:'.length)));
-    } else if (query.month) {
-      months = [query.month];
-    }
-    const items = await Bids.listWonBids({ start, end, months, rep: query.rep, market: query.market, limit: 1000 });
-    const killRatio = await Bids.killRatio({ start, end, months, rep: query.rep, market: query.market });
-    sendHtml(res, 200, renderSales({ items, killRatio, reps: await allRepOptions(), query, flash: flashFromQuery(query) }));
+    // query.month is a <select multiple>: zero or more 'preset:month' /
+    // 'preset:quarter' / 'preset:ytd' quick-range picks and/or specific
+    // 'YYYY-MM' values from the expandable month list -- see
+    // salesPeriodOptions in pages/form-helpers.js. Picking any specific
+    // month(s) overrides a preset pick, same convention as the Dashboard's
+    // own multi-select filter.
+    const picked = toArray(query.month).filter(Boolean);
+    const months = picked.filter((v) => /^\d{4}-\d{2}$/.test(v));
+    const presetPick = !months.length && picked.find((v) => v.startsWith('preset:'));
+    const { start, end } = presetPick ? periodRange(presetPick.slice('preset:'.length)) : {};
+    const items = await Bids.listWonBids({ start, end, months: months.length ? months : undefined, rep: query.rep, market: query.market, limit: 1000 });
+    const killRatio = await Bids.killRatio({ start, end, months: months.length ? months : undefined, rep: query.rep, market: query.market });
+    sendHtml(res, 200, renderSales({ items, killRatio, reps: await allRepOptions(), query: { month: picked, rep: query.rep, market: query.market }, flash: flashFromQuery(query) }));
   });
 
   // --- Projects (all-bids hub: create without visiting a customer first) ----
