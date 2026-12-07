@@ -25,6 +25,7 @@ const MANAGER_NAV = [
 
 const REP_NAV = [
   { href: '/my-dashboard', label: 'My Dashboard' },
+  { href: '/projects', label: 'Projects' },
   { href: '/bid-calendar', label: 'Bid Calendar' },
   { href: '/tasks', label: 'Follow-ups' },
 ];

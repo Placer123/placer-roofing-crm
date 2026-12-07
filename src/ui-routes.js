@@ -855,7 +855,9 @@ export function registerUiRoutes(router) {
   router.get('/bid-calendar/itbs/:id/convert', async (req, res, params, query) => {
     const itb = await Itbs.getItb(params.id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can convert any ITB on the shared Bid Calendar, not just the
+    // one it's assigned to -- see the comment on isManagerOnlyPath in
+    // server.js.
     const linkedCustomers = await Itbs.listLinkedCustomers(params.id);
     const customers = await Customers.listCustomers({ limit: 5000 });
     sendHtml(res, 200, renderConvertItbForm({ itb, linkedCustomers, customers, picklists: await bidPicklists(), flash: flashFromQuery(query) }));
@@ -864,7 +866,6 @@ export function registerUiRoutes(router) {
   router.post('/bid-calendar/itbs/:id/convert', async (req, res, params) => {
     const itb = await Itbs.getItb(params.id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
     const body = await readFormBody(req);
     if (!body.primary_customer_id) {
       return sendRedirect(res, `/bid-calendar/itbs/${params.id}/convert?flash=${encodeURIComponent('Pick a primary customer first.')}`);
@@ -895,7 +896,8 @@ export function registerUiRoutes(router) {
   router.get('/bid-calendar/itbs/:id/edit', async (req, res, params, query) => {
     const itb = await Itbs.getItb(params.id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can open any ITB on the shared Bid Calendar, not just the one
+    // it's assigned to -- see the comment on isManagerOnlyPath in server.js.
     const linked = await Itbs.listLinkedCustomers(params.id);
     const customers = await Customers.listCustomers({ limit: 5000 });
     sendHtml(res, 200, renderItbForm({
@@ -909,7 +911,12 @@ export function registerUiRoutes(router) {
   router.post('/bid-calendar/itbs/:id', async (req, res, params, query) => {
     const existingItb = await Itbs.getItb(params.id);
     if (!existingItb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(existingItb.assigned_to)) return denyAccess(res);
+    // Any rep can edit any ITB on the shared Bid Calendar, not just the one
+    // it's assigned to -- see the comment on isManagerOnlyPath in server.js.
+    // Unlike before, a rep editing someone else's ITB no longer forces
+    // assigned_to back to themselves -- that would silently reassign it
+    // just for opening and saving it. Whatever the "Assigned rep" dropdown
+    // says is what's saved, same as for a manager.
     const body = await readFormBody(req);
     const backQS = filterQS(query);
     // Defense in depth: the form's own required-field validation should
@@ -921,9 +928,6 @@ export function registerUiRoutes(router) {
     if (!body.project_name || !body.due_date) {
       return sendRedirect(res, `/bid-calendar/itbs/${params.id}/edit?${backQS}&flash=${encodeURIComponent('Project name and due date are required.')}`);
     }
-    const itbUser = getCurrentUser();
-    // A rep can't hand their own ITB to someone else by changing this field.
-    if (itbUser && itbUser.role === 'rep') body.assigned_to = itbUser.rep;
     const itb = await Itbs.updateItb(params.id, {
       project_name: body.project_name,
       location: body.location || '',
@@ -946,8 +950,9 @@ export function registerUiRoutes(router) {
   });
 
   router.post('/bid-calendar/itbs/:id/delete', async (req, res, params, query) => {
-    const itb = await Itbs.getItb(params.id);
-    if (itb && !canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can delete any ITB on the shared Bid Calendar, not just the
+    // one it's assigned to -- see the comment on isManagerOnlyPath in
+    // server.js.
     await Itbs.deleteItb(params.id);
     sendRedirect(res, `/bid-calendar?${filterQS(query)}&flash=${encodeURIComponent('ITB deleted.')}`);
   });
@@ -962,7 +967,7 @@ export function registerUiRoutes(router) {
     if (!body.due_date) return sendJson(res, 422, { error: 'due_date is required' });
     const existing = await Itbs.getItb(params.id);
     if (!existing) return sendJson(res, 404, { error: 'Not found' });
-    if (!canAccessOwner(existing.assigned_to)) return denyAccess(res);
+    // Any rep can reschedule any ITB, not just the one it's assigned to.
     const itb = await Itbs.rescheduleItb(params.id, body.due_date);
     if (!itb) return sendJson(res, 404, { error: 'Not found' });
     sendJson(res, 200, { item: itb });
@@ -972,7 +977,7 @@ export function registerUiRoutes(router) {
   router.post('/bid-calendar/itbs/:id/attachments', async (req, res, params, query) => {
     const itb = await Itbs.getItb(params.id);
     if (!itb) return sendJson(res, 404, { error: 'Not found' });
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can attach an email to any ITB, not just the one it's assigned to.
     let buffer;
     try {
       buffer = await readRawBody(req);
@@ -999,7 +1004,7 @@ export function registerUiRoutes(router) {
     if (!attachment) return sendHtml(res, 404, '<h1>Not found</h1>');
     const itb = await Itbs.getItb(attachment.itb_id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can download an attachment on any ITB, not just the one it's assigned to.
     // The file's bytes live in the database (see models/itbAttachments.js) --
     // not on local disk, which doesn't survive a redeploy or idle restart.
     // A row saved before that change has no `data` -- nothing to serve.
@@ -1020,7 +1025,7 @@ export function registerUiRoutes(router) {
     }
     const itb = await Itbs.getItb(params.id);
     if (!itb) return sendHtml(res, 404, '<h1>Not found</h1>');
-    if (!canAccessOwner(itb.assigned_to)) return denyAccess(res);
+    // Any rep can remove an attachment on any ITB, not just the one it's assigned to.
     await ItbAttachments.deleteAttachment(params.attId);
     sendRedirect(res, `/bid-calendar/itbs/${params.id}/edit?flash=${encodeURIComponent('Attachment removed.')}`);
   });

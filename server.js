@@ -50,15 +50,17 @@ function isPublicPath(pathname) {
 // pages a rep reaches from their own dashboard (a customer, a bid, an ITB,
 // their own follow-ups) are NOT in this list; those are guarded individually
 // in ui-routes.js with an ownership check instead, since "manager-only" isn't
-// right for them -- "yours only" is. Bid Calendar is also excluded -- it's a
-// shared team scheduling view (every rep's ITBs, color-coded), and reps need
-// it to see and manage their own bids-to-be; editing/deleting an ITB is still
-// gated to its own assigned rep via the ownership checks in ui-routes.js.
+// right for them -- "yours only" is. Bid Calendar and Projects are also
+// excluded -- both are shared, every-rep views per Josh: Bid Calendar shows
+// every rep's ITBs (color-coded) and any rep can open, edit, convert,
+// reschedule, or delete any of them, not just their own (see the (lack of)
+// ownership checks on the /bid-calendar/itbs/* routes in ui-routes.js);
+// Projects lists every bid/project and lets any rep create a new one.
 function isManagerOnlyPath(method, pathname) {
   if (pathname.startsWith('/settings')) return true;
   if (method !== 'GET') return false;
   return pathname === '/' || pathname === '/sales' || pathname === '/pipeline'
-    || pathname === '/projects' || pathname === '/customers'
+    || pathname === '/customers'
     || pathname === '/documents';
 }
 

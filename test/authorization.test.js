@@ -211,7 +211,7 @@ after(async () => {
 });
 
 test('browser record URLs allow the manager and assigned rep, but deny another rep', async () => {
-  const { customer, bid, itb, ownCustomer } = fixture;
+  const { customer, bid, ownCustomer } = fixture;
 
   for (const path of [`/customers/${customer.id}`, `/customers/${customer.id}/edit`]) {
     assert.equal((await browserRequest(path, repOneCookie)).status, 403, path);
@@ -225,14 +225,13 @@ test('browser record URLs allow the manager and assigned rep, but deny another r
     assert.equal((await browserRequest(path, repTwoCookie)).status, 200, path);
     assert.equal((await browserRequest(path, managerCookie)).status, 200, path);
   }
-  for (const path of [
-    `/bid-calendar/itbs/${itb.id}/edit`,
-    `/bid-calendar/itbs/${itb.id}/convert`,
-  ]) {
-    assert.equal((await browserRequest(path, repOneCookie)).status, 403, path);
-    assert.equal((await browserRequest(path, repTwoCookie)).status, 200, path);
-    assert.equal((await browserRequest(path, managerCookie)).status, 200, path);
-  }
+  // ITBs are not in this list -- unlike customers/bids/tasks, the Bid
+  // Calendar is a shared every-rep view (see the dedicated ITB test below).
+});
+
+test('reps can reach the Projects tab to create bids', async () => {
+  assert.equal((await browserRequest('/projects', repOneCookie)).status, 200);
+  assert.equal((await browserRequest('/projects/new', repOneCookie)).status, 200);
 });
 
 test('browser customer edits, stage changes, and deletes enforce record ownership', async () => {
@@ -302,36 +301,66 @@ test('browser follow-up actions enforce ownership for every write path', async (
   assert.equal((await Tasks.getTask(task.id)).notes, 'rep note');
 });
 
-test('ITB edits, reschedules, attachments, and deletes enforce ownership', async () => {
+test('ITB edits, reschedules, attachments, and deletes are open to every rep, not just the one assigned', async () => {
   const { itb, attachmentId } = fixture;
   const nextDate = '2099-02-03';
 
+  // Any logged-in rep can open an ITB that belongs to someone else -- the
+  // Bid Calendar is a shared team view, unlike customers/bids/tasks which
+  // stay "yours only".
+  for (const path of [`/bid-calendar/itbs/${itb.id}/edit`, `/bid-calendar/itbs/${itb.id}/convert`]) {
+    assert.equal((await browserRequest(path, repOneCookie)).status, 200, path);
+    assert.equal((await browserRequest(path, repTwoCookie)).status, 200, path);
+    assert.equal((await browserRequest(path, managerCookie)).status, 200, path);
+  }
+
+  // A real <select name="assigned_to"> always resubmits its current value
+  // (even an unchanged one), so this includes it explicitly, same as a
+  // browser would -- unlike the old forced-override behavior, the handler
+  // no longer substitutes anything of its own for this field.
   assert.equal((await postForm(`/bid-calendar/itbs/${itb.id}`, repOneCookie, {
-    project_name: 'unauthorized ITB change',
+    project_name: 'rep one ITB change',
     due_date: nextDate,
-  })).status, 403);
+    assigned_to: 'Rep Two',
+  })).status, 302);
+  const afterRepOneEdit = await Itbs.getItb(itb.id);
+  assert.equal(afterRepOneEdit.project_name, 'rep one ITB change');
+  assert.equal(afterRepOneEdit.due_date, nextDate);
+  // Editing someone else's ITB doesn't silently steal it -- assigned_to
+  // stays whatever the form submitted (unchanged here), not forced to the
+  // editing rep.
+  assert.equal(afterRepOneEdit.assigned_to, 'Rep Two');
+
   assert.equal((await jsonRequest(`/bid-calendar/itbs/${itb.id}/reschedule`, repOneCookie, {
-    due_date: nextDate,
-  })).status, 403);
-  assert.equal((await postForm(`/bid-calendar/itbs/${itb.id}/delete`, repOneCookie, {})).status, 403);
-  assert.equal((await browserRequest(`/bid-calendar/attachments/${attachmentId}/download`, repOneCookie)).status, 403);
+    due_date: '2099-02-04',
+  })).status, 200);
+  assert.equal((await Itbs.getItb(itb.id)).due_date, '2099-02-04');
+
+  // This fixture attachment was inserted with no file bytes, so even with
+  // access allowed it 404s (file missing), not 403 (access denied).
+  assert.equal((await browserRequest(`/bid-calendar/attachments/${attachmentId}/download`, repOneCookie)).status, 404);
   assert.equal((await postForm(
     `/bid-calendar/itbs/${itb.id}/attachments/${attachmentId}/delete`,
     repOneCookie,
     {},
-  )).status, 403);
-  assert.equal((await browserRequest(`/bid-calendar/itbs/${itb.id}/attachments?filename=unauthorized.eml`, repOneCookie, {
+  )).status, 302);
+  assert.equal(await Attachments.getAttachment(attachmentId), undefined);
+  assert.equal((await browserRequest(`/bid-calendar/itbs/${itb.id}/attachments?filename=rep-one-upload.eml`, repOneCookie, {
     method: 'POST',
     headers: { 'Content-Type': 'message/rfc822' },
-    body: 'unauthorized upload',
-  })).status, 403);
+    body: 'uploaded by a non-assigned rep',
+  })).status, 201);
 
-  const unchanged = await Itbs.getItb(itb.id);
-  assert.equal(unchanged.project_name, 'Authorization Rep Two ITB');
-  assert.equal(unchanged.due_date, new Date().toISOString().slice(0, 10));
-  assert.ok(await Attachments.getAttachment(attachmentId));
-  const count = await testSql.unsafe('SELECT COUNT(*)::int AS n FROM itb_attachments WHERE itb_id = $1', [itb.id]);
-  assert.equal(count[0].n, 1);
+  // A rep can delete an ITB that isn't theirs too -- using a disposable one
+  // here so the shared fixture ITB (relied on by later tests) stays intact.
+  const disposableItb = await Itbs.createItb({
+    project_name: 'Disposable ITB for delete check',
+    due_date: nextDate,
+    assigned_to: 'Rep Two',
+    market: 'CA',
+  });
+  assert.equal((await postForm(`/bid-calendar/itbs/${disposableItb.id}/delete`, repOneCookie, {})).status, 302);
+  assert.equal(await Itbs.getItb(disposableItb.id), undefined);
 
   assert.equal((await jsonRequest(`/bid-calendar/itbs/${itb.id}/reschedule`, managerCookie, {
     due_date: nextDate,
@@ -345,7 +374,7 @@ test('ITB edits, reschedules, attachments, and deletes enforce ownership', async
   assert.equal((await Itbs.getItb(itb.id)).project_name, 'manager ITB edit');
 });
 
-test('rep-created calendar quick-add ITBs are owned by their creator', async () => {
+test('rep-created calendar quick-add ITBs default to their creator but remain editable by any rep', async () => {
   const response = await jsonRequest('/bid-calendar/itbs/quick', repOneCookie, {
     project_name: 'Rep quick-created ITB',
     due_date: new Date().toISOString().slice(0, 10),
@@ -354,7 +383,7 @@ test('rep-created calendar quick-add ITBs are owned by their creator', async () 
   const { id } = await response.json();
   assert.equal((await Itbs.getItb(id)).assigned_to, 'Rep One');
   assert.equal((await browserRequest(`/bid-calendar/itbs/${id}/edit`, repOneCookie)).status, 200);
-  assert.equal((await browserRequest(`/bid-calendar/itbs/${id}/edit`, repTwoCookie)).status, 403);
+  assert.equal((await browserRequest(`/bid-calendar/itbs/${id}/edit`, repTwoCookie)).status, 200);
 });
 
 test('shared bid calendar remains available to reps, including other reps’ ITBs', async () => {
